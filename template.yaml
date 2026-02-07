@@ -1,0 +1,69 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+
+Resources:
+  MCPFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: lambda_handler.handler
+      Runtime: python3.13
+      Environment:
+        Variables:
+          SECRET_NAME: my-agent
+          API_KEY_SECRET: !Ref MCPApiKey
+      Policies:
+        - SecretsManagerReadWrite
+      Events:
+        MCPApi:
+          Type: Api
+          Properties:
+            Path: /mcp
+            Method: post
+            RestApiId: !Ref MCPRestApi
+
+  MCPRestApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: prod
+      Auth:
+        ApiKeyRequired: true
+      Cors:
+        AllowOrigin: "'*'"
+        AllowMethods: "'POST'"
+        AllowHeaders: "'*'"
+
+  MCPApiKey:
+    Type: AWS::ApiGateway::ApiKey
+    Properties:
+      Name: MCPServerApiKey
+      Enabled: true
+
+  MCPUsagePlan:
+    Type: AWS::ApiGateway::UsagePlan
+    DependsOn: MCPRestApiprodStage
+    Properties:
+      UsagePlanName: MCPUsagePlan
+      ApiStages:
+        - ApiId: !Ref MCPRestApi
+          Stage: prod
+
+  MCPUsagePlanKey:
+    Type: AWS::ApiGateway::UsagePlanKey
+    Properties:
+      KeyId: !Ref MCPApiKey
+      KeyType: API_KEY
+      UsagePlanId: !Ref MCPUsagePlan
+
+Outputs:
+  MCPApiUrl:
+    Description: "API Gateway endpoint URL"
+    Value: !Sub "https://${MCPRestApi}.execute-api.${AWS::Region}.amazonaws.com/prod/mcp"
+  MCPApiKeyId:
+    Description: "API Key ID - retrieve value from AWS Console"
+    Value: !Ref MCPApiKey
